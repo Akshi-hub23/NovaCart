@@ -5,11 +5,11 @@ import { getCategories } from "../../services/categoryService";
 import { getAllOrdersAdmin } from "../../services/orderService";
 import LoadingMessage from "../../components/LoadingMessage";
 import ErrorMessage from "../../components/ErrorMessage";
-import { Package, Grid, ShoppingBag, Users, ArrowRight, ShieldCheck } from "lucide-react";
+import { Package, Grid, ShoppingBag, Tag, ArrowRight, ShieldCheck } from "lucide-react";
 import { getErrorMessage } from "../../utils/errorMessage";
 
 function AdminDashboard() {
-  const [stats, setStats] = useState({ products: 0, categories: 0, orders: 0 });
+  const [stats, setStats] = useState({ products: 0, categories: 0, orders: 0, brands: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -26,6 +26,7 @@ function AdminDashboard() {
           products: products.length,
           categories: categories.length,
           orders: orders.length,
+          brands: new Set(products.map((product) => product.brand?.trim().toLocaleLowerCase()).filter(Boolean)).size,
         });
       } catch (err: unknown) {
         setError(getErrorMessage(err, "Failed to load dashboard statistics."));
@@ -132,13 +133,13 @@ function AdminDashboard() {
             alignItems: "center",
             justifyContent: "center",
           }}>
-            <Users size={24} />
+            <Tag size={24} />
           </div>
           <div style={{ flex: 1 }}>
-            <p style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>User Directory</p>
-            <p style={{ color: "var(--text-muted)", fontSize: "0.9rem", margin: "6px 0 12px" }}>No user total is available.</p>
-            <Link to="/admin/users" style={{ color: "var(--primary)", fontWeight: "600", fontSize: "0.85rem", display: "inline-flex", alignItems: "center", gap: "4px" }}>
-              <span>View User Status</span>
+            <p style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>Catalog Brands</p>
+            <p style={{ fontSize: "2rem", lineHeight: 1.1, fontWeight: 700, margin: "4px 0 12px" }}>{stats.brands}</p>
+            <Link to="/admin/brands" style={{ color: "var(--primary)", fontWeight: "600", fontSize: "0.85rem", display: "inline-flex", alignItems: "center", gap: "4px" }}>
+              <span>Manage Brands</span>
               <ArrowRight size={14} />
             </Link>
           </div>

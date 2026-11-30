@@ -65,6 +65,13 @@ public class ProductsController : ControllerBase
         return Ok(product);
     }
 
+    [HttpGet("best-sellers")]
+    public async Task<IActionResult> GetBestSellingProducts()
+    {
+        var products = await _productService.GetBestSellingProductsAsync();
+        return Ok(products);
+    }
+
     [HttpPost]
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> CreateProduct(ProductCreateDto dto)

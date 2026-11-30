@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import type { Product } from "../../types/product";
 import type { Category } from "../../types/category";
@@ -9,7 +9,7 @@ import ErrorMessage from "../../components/ErrorMessage";
 import Button from "../../components/Button";
 import Input from "../../components/Input";
 import ImageWithFallback from "../../components/ImageWithFallback";
-import { ArrowLeft, Plus, Edit, Trash2 } from "lucide-react";
+import { ArrowLeft, Plus, Edit, Trash2, Search } from "lucide-react";
 import { getErrorMessage } from "../../utils/errorMessage";
 
 function AdminProducts() {
@@ -17,10 +17,14 @@ function AdminProducts() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
+  const [sortOrder, setSortOrder] = useState<"az" | "za">("az");
 
   // Form state for Create / Edit
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const [name, setName] = useState("");
   const [brand, setBrand] = useState("");
   const [attributesJson, setAttributesJson] = useState("{}");
@@ -31,6 +35,13 @@ function AdminProducts() {
   const [imageUrl, setImageUrl] = useState("");
   const [isActive, setIsActive] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const normalizedSearch = searchTerm.trim().toLocaleLowerCase();
+  const filteredProducts = products.filter((product) => {
+    const category = categories.find((item) => item.id === product.categoryId)?.name || product.categoryName || "";
+    const matchesSearch = [product.name, product.brand, product.description, category].some((value) => value?.toLocaleLowerCase().includes(normalizedSearch));
+    const active = product.isActive !== false;
+    return matchesSearch && (statusFilter === "all" || (statusFilter === "active" ? active : !active));
+  }).sort((first, second) => sortOrder === "az" ? first.name.localeCompare(second.name) : second.name.localeCompare(first.name));
 
   useEffect(() => {
     loadData();
@@ -65,6 +76,7 @@ function AdminProducts() {
     setImageUrl("");
     setIsActive(true);
     setShowForm(true);
+    requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
 
   function handleEdit(prod: Product) {
@@ -79,6 +91,7 @@ function AdminProducts() {
     setImageUrl(prod.imageUrl);
     setIsActive(prod.isActive !== false);
     setShowForm(true);
+    requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
 
   async function handleDelete(id: number) {
@@ -166,13 +179,20 @@ function AdminProducts() {
         </Button>
       </div>
 
+      <div className="admin-search-toolbar">
+        <label className="admin-search-field"><Search size={17} aria-hidden="true" /><span className="sr-only">Search managed products</span><input type="search" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Search by product, brand, or category" /></label>
+        <div className="admin-list-filters">
+          <label><span>Availability</span><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)}><option value="all">All products</option><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
+          <label><span>Sort</span><select value={sortOrder} onChange={(event) => setSortOrder(event.target.value as typeof sortOrder)}><option value="az">Name: A to Z</option><option value="za">Name: Z to A</option></select></label>
+        </div>
+        <span>{filteredProducts.length} of {products.length} products</span>
+      </div>
+
       {error && <ErrorMessage message={error} />}
 
       {showForm && (
-        <form onSubmit={handleSubmit} className="auth-card" style={{ maxWidth: "100%", marginBottom: "32px" }}>
-          <h2 style={{ fontSize: "1.3rem", marginBottom: "20px" }}>
-            {editingId ? "Edit Product Details" : "Create New Product"}
-          </h2>
+        <form ref={formRef} onSubmit={handleSubmit} className="admin-product-form">
+          <div className="admin-form-heading admin-form-wide"><div><span className="admin-form-eyebrow">Product catalog</span><h2>{editingId ? "Edit product" : "Add product"}</h2><p>Update product information and storefront availability.</p></div><button type="button" className="admin-form-close" onClick={() => setShowForm(false)}>Close</button></div>
 
           <div className="form-group">
             <label htmlFor="name">Product Name</label>
@@ -184,18 +204,18 @@ function AdminProducts() {
             <Input id="brand" value={brand} onChange={(e) => setBrand(e.target.value)} />
           </div>
 
-          <div className="form-group">
+          <div className="form-group admin-form-wide">
             <label htmlFor="attributes">Product attributes (JSON)</label>
-            <textarea id="attributes" className="input-field" rows={5} value={attributesJson} onChange={(e) => setAttributesJson(e.target.value)} placeholder={'{"ramGb":"8","storageGb":"256","supports5G":"true"}'} />
+            <textarea id="attributes" className="form-control admin-json-input" rows={3} value={attributesJson} onChange={(e) => setAttributesJson(e.target.value)} placeholder={'{"ramGb":"8","storageGb":"256","supports5G":"true"}'} />
             <small>Enter only specifications that apply to this product. Available values become category filters.</small>
           </div>
 
-          <div className="form-group">
+          <div className="form-group admin-form-wide">
             <label htmlFor="description">Description</label>
             <Input id="description" value={description} onChange={(e) => setDescription(e.target.value)} />
           </div>
 
-          <div className="admin-product-pricing-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+          <div className="admin-product-pricing-grid admin-form-wide" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
             <div className="form-group">
               <label htmlFor="price">Price (₹)</label>
               <Input id="price" type="number" value={price} onChange={(e) => setPrice(e.target.value)} required />
@@ -227,12 +247,12 @@ function AdminProducts() {
             <Input id="imageUrl" value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="https://..." />
           </div>
 
-          <label style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "16px" }}>
+          <label className="admin-form-wide admin-product-active">
             <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
             Product is active in the storefront
           </label>
 
-          <div style={{ display: "flex", gap: "12px", marginTop: "12px" }}>
+          <div className="admin-form-actions admin-form-wide">
             <Button type="submit" variant="primary" disabled={submitting}>
               {submitting ? "Saving..." : "Save Product"}
             </Button>
@@ -255,11 +275,10 @@ function AdminProducts() {
           </Button>
         </section>
       ) : (
-        <section
-          aria-label="Products"
-          className="admin-product-grid"
-        >
-          {products.map((prod) => {
+        <>
+        {filteredProducts.length === 0 && <p className="admin-search-empty">No products match “{searchTerm}”. Try another name, brand, or category.</p>}
+        <section aria-label="Products" className="admin-product-grid">
+          {filteredProducts.map((prod) => {
             const categoryName =
               categories.find((category) => category.id === prod.categoryId)?.name ||
               prod.categoryName ||
@@ -342,6 +361,7 @@ function AdminProducts() {
             );
           })}
         </section>
+        </>
       )}
     </main>
   );

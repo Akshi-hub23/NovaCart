@@ -4,7 +4,7 @@ import ProductList from "../components/ProductList";
 import LoadingMessage from "../components/LoadingMessage";
 import EmptyState from "../components/EmptyState";
 import ErrorMessage from "../components/ErrorMessage";
-import { getProducts } from "../services/productService";
+import { getBestSellingProducts, getProducts, type BestSellingProduct } from "../services/productService";
 import type { Product } from "../types/product";
 import { getCategories } from "../services/categoryService";
 import { getProductRating } from "../services/reviewService";
@@ -25,7 +25,9 @@ type PriceRangeOption = { value: PriceRange; label: string; min: number; max: nu
 
 function Products() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const dealsMode = searchParams.get("collection") === "deals";
   const [products, setProducts] = useState<Product[]>([]);
+  const [bestSellers, setBestSellers] = useState<BestSellingProduct[]>([]);
   const [ratings, setRatings] = useState<Record<number, ProductRating>>({});
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
@@ -34,6 +36,7 @@ function Products() {
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(
     searchParams.get("category") && Number.isFinite(Number(searchParams.get("category"))) ? Number(searchParams.get("category")) : null,
   );
+  const [selectedBrand, setSelectedBrand] = useState("");
   const [priceRange, setPriceRange] = useState<PriceRange | "">("");
   const [minPrice, setMinPrice] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
@@ -65,6 +68,11 @@ function Products() {
   }, []);
 
   useEffect(() => {
+    if (!dealsMode) return;
+    getBestSellingProducts().then(setBestSellers).catch(() => setBestSellers([]));
+  }, [dealsMode]);
+
+  useEffect(() => {
     async function loadCategories() {
       try {
         setCategories(await getCategories());
@@ -93,34 +101,42 @@ function Products() {
   const hasRatings = categoryProducts.some((product) => Boolean(ratings[product.id]?.totalReviews));
   const collectedAttributeOptions = selectedCategoryId === null ? {} : collectAttributeOptions(categoryProducts);
   const attributeOptions = collectedAttributeOptions;
+  const brandOptions = Array.from(new Set(categoryProducts.map((product) => product.brand?.trim()).filter((brand): brand is string => Boolean(brand)))).sort((first, second) => first.localeCompare(second));
   const discountOptions = Array.from(new Set(categoryProducts.map((product) => Number(product.attributes?.discountPercent || 0)).filter((discount) => Number.isFinite(discount) && discount > 0))).sort((a, b) => a - b);
-  const rootCategories = categories.filter((category) => !category.parentCategoryId);
   const selectedCategoryRecord = categories.find((category) => category.id === selectedCategoryId);
-  const filterCategories = selectedCategoryId === null ? rootCategories : categories.filter((category) => category.id === selectedCategoryId || category.parentCategoryId === selectedCategoryId || category.id === selectedCategoryRecord?.parentCategoryId);
+  const showCategoryFilters = Boolean(selectedCategoryRecord?.parentCategoryId);
+  const filterCategories = showCategoryFilters && selectedCategoryRecord?.parentCategoryId
+    ? categories.filter((category) => category.id === selectedCategoryRecord.parentCategoryId || category.parentCategoryId === selectedCategoryRecord.parentCategoryId)
+    : [];
+  const bestSellerIds = new Set(bestSellers.map((product) => product.productId));
+  const salesByProductId = new Map(bestSellers.map((product) => [product.productId, product.unitsSold]));
   const parsedMinPrice = minPrice === "" ? undefined : Number(minPrice);
   const parsedMaxPrice = maxPrice === "" ? undefined : Number(maxPrice);
 
   const filteredProducts = products.filter((product) => {
     const search = searchTerm.toLowerCase().trim();
-    const matchesSearch = !search || product.name.toLowerCase().includes(search) || product.description.toLowerCase().includes(search) || (product.categoryName || "").toLowerCase().includes(search);
+    const matchesSearch = !search || product.name.toLowerCase().includes(search) || product.description.toLowerCase().includes(search) || (product.categoryName || "").toLowerCase().includes(search) || (product.brand || "").toLowerCase().includes(search);
+    const matchesBrand = !selectedBrand || product.brand?.trim() === selectedBrand;
     const matchesCategory = categoryProductIds === null || categoryProductIds.has(product.categoryId);
     const matchesPriceRange = !selectedPrice || (product.price >= selectedPrice.min && product.price <= selectedPrice.max);
     const matchesCustomMin = parsedMinPrice === undefined || (!Number.isNaN(parsedMinPrice) && product.price >= parsedMinPrice);
     const matchesCustomMax = parsedMaxPrice === undefined || (!Number.isNaN(parsedMaxPrice) && product.price <= parsedMaxPrice);
     const discount = Number(product.attributes?.discountPercent || 0);
     const matchesDiscount = minimumDiscount === 0 || discount >= minimumDiscount;
+    const matchesCollection = !dealsMode || discount > 0 || bestSellerIds.has(product.id);
     const rating = ratings[product.id];
     const matchesRating = minimumRating === 0 || Boolean(rating?.totalReviews && rating.averageRating >= minimumRating);
     const matchesAttributes = Object.entries(selectedAttributes).every(([key, values]) => values.length === 0 || values.includes(product.attributes?.[key] || ""));
-    return matchesSearch && matchesCategory && matchesPriceRange && matchesCustomMin && matchesCustomMax && matchesDiscount && matchesRating && matchesAttributes;
+    return matchesSearch && matchesCategory && matchesCollection && matchesBrand && matchesPriceRange && matchesCustomMin && matchesCustomMax && matchesDiscount && matchesRating && matchesAttributes;
   });
 
   useEffect(() => {
     startTransition(() => setCurrentPage(1));
-  }, [searchTerm, selectedCategoryId, priceRange, minPrice, maxPrice, minimumDiscount, minimumRating, sortOption, selectedAttributes]);
+  }, [searchTerm, selectedCategoryId, selectedBrand, priceRange, minPrice, maxPrice, minimumDiscount, minimumRating, sortOption, selectedAttributes, dealsMode]);
 
   useEffect(() => {
     setPriceRange("");
+    setSelectedBrand("");
     setSelectedAttributes({});
     setMinimumDiscount(0);
     setMinimumRating(0);
@@ -129,6 +145,10 @@ function Products() {
   }, [selectedCategoryId]);
 
   const sortedProducts = [...filteredProducts];
+  if (dealsMode && sortOption === "default") sortedProducts.sort((first, second) => {
+    const discountDifference = Number(second.attributes?.discountPercent || 0) - Number(first.attributes?.discountPercent || 0);
+    return discountDifference || (salesByProductId.get(second.id) || 0) - (salesByProductId.get(first.id) || 0);
+  });
   if (sortOption === "name-asc") sortedProducts.sort((a, b) => a.name.localeCompare(b.name));
   if (sortOption === "name-desc") sortedProducts.sort((a, b) => b.name.localeCompare(a.name));
   if (sortOption === "price-asc") sortedProducts.sort((a, b) => a.price - b.price);
@@ -144,6 +164,7 @@ function Products() {
     startTransition(() => {
       setSelectedCategoryId(null);
       setPriceRange("");
+      setSelectedBrand("");
       setMinPrice("");
       setMaxPrice("");
       setSelectedAttributes({});
@@ -153,9 +174,10 @@ function Products() {
     });
   }
 
-  function removeFilter(filter: "search" | "category" | "price" | "custom-min" | "custom-max" | "rating" | "discount") {
+  function removeFilter(filter: "search" | "category" | "brand" | "price" | "custom-min" | "custom-max" | "rating" | "discount") {
     if (filter === "search") setSearchTerm("");
     if (filter === "category") { setSelectedCategoryId(null); setSearchParams((current) => { const next = new URLSearchParams(current); next.delete("category"); next.delete("subcategory"); next.delete("gender"); return next; }); }
+    if (filter === "brand") setSelectedBrand("");
     if (filter === "price") setPriceRange("");
     if (filter === "custom-min") setMinPrice("");
     if (filter === "custom-max") setMaxPrice("");
@@ -175,25 +197,32 @@ function Products() {
   }
 
   const hasSelectedAttributes = Object.values(selectedAttributes).some((values) => values.length > 0);
-  const hasFilters = Boolean(searchTerm || selectedCategoryId !== null || priceRange || minPrice || maxPrice || minimumDiscount > 0 || minimumRating > 0 || hasSelectedAttributes);
-  const activeFilterCount = [searchTerm, selectedCategoryId !== null, priceRange, minPrice, maxPrice, minimumDiscount > 0, minimumRating > 0].filter(Boolean).length + Object.values(selectedAttributes).reduce((count, values) => count + values.length, 0);
+  const hasFilters = Boolean(searchTerm || selectedCategoryId !== null || selectedBrand || priceRange || minPrice || maxPrice || minimumDiscount > 0 || minimumRating > 0 || hasSelectedAttributes);
+  const activeFilterCount = [searchTerm, selectedCategoryId !== null, selectedBrand, priceRange, minPrice, maxPrice, minimumDiscount > 0, minimumRating > 0].filter(Boolean).length + Object.values(selectedAttributes).reduce((count, values) => count + values.length, 0);
 
   return (
     <main className="products-page">
-      <div className="products-breadcrumb"><Link to="/">For You</Link>{selectedCategoryTrail.map((category) => <span key={category.id}> / {category.name}</span>)}{selectedCategoryTrail.length === 0 && <><span>/</span><span>Products</span></>}</div>
+      <section className="product-market-banner"><div><span className="market-banner-kicker">NovaCart marketplace</span><h2>Find your next favourite</h2><p>Compare trusted brands, useful specs, and customer ratings in one place.</p></div><div className="market-banner-points"><span>Verified product details</span><span>Easy returns</span><span>Secure checkout</span></div></section>
+      <div className="products-breadcrumb"><Link to="/">For You</Link>{selectedCategoryTrail.map((category) => <span key={category.id}> / {category.name}</span>)}{selectedCategoryTrail.length === 0 && <><span>/</span><span>{dealsMode ? "Deals & Best Sellers" : "Products"}</span></>}</div>
       <header className="products-heading">
-        <div><h1>{selectedCategory?.name || "Explore Products"}</h1><p>{selectedCategory?.description || "Shop across NovaCart departments with practical filters and clear availability."}</p></div>
+        <div><h1>{selectedCategory?.name || (dealsMode ? "Deals & Best Sellers" : "Explore Products")}</h1><p>{selectedCategory?.description || (dealsMode ? "Browse current offers and products customers order most." : "Shop across NovaCart departments with practical filters and clear availability.")}</p></div>
         <span className="results-total">{filteredProducts.length} {filteredProducts.length === 1 ? "Product" : "Products"}</span>
       </header>
 
       <div className="mobile-filter-actions">
-        <button type="button" className="btn btn-secondary" onClick={() => setMobileFiltersOpen(true)}><Filter size={16} /> Filters{activeFilterCount > 0 && <span className="filter-count-badge">{activeFilterCount}</span>}</button>
+        {showCategoryFilters && <button type="button" className="btn btn-secondary" onClick={() => setMobileFiltersOpen(true)}><Filter size={16} /> Filters{activeFilterCount > 0 && <span className="filter-count-badge">{activeFilterCount}</span>}</button>}
         <label className="mobile-sort-control"><ArrowUpDown size={16} /><span className="sr-only">Sort products</span><select value={sortOption} onChange={(event) => setSortOption(event.target.value)} aria-label="Sort products"><SortOptions /></select></label>
       </div>
 
-      <div className="results-layout">
-        <FilterPanel
+      {selectedCategory && categories.some((category) => category.parentCategoryId === selectedCategory.id) && <nav className="category-child-links" aria-label={`${selectedCategory.name} subcategories`}>
+        {categories.filter((category) => category.parentCategoryId === selectedCategory.id).map((category) => <Link key={category.id} to={`/products?category=${selectedCategory.id}&subcategory=${encodeURIComponent(category.name)}`}>{category.name}<ChevronRight size={14} /></Link>)}
+      </nav>}
+      <div className={`results-layout${showCategoryFilters ? " has-category-filters" : ""}`}>
+        {showCategoryFilters && <FilterPanel
           categories={filterCategories}
+          brandOptions={brandOptions}
+          selectedBrand={selectedBrand}
+          setSelectedBrand={setSelectedBrand}
           showRatings={hasRatings}
           hasProducts={categoryProductIds === null ? products.length > 0 : categoryProducts.length > 0}
           selectedCategoryId={selectedCategoryId}
@@ -213,7 +242,7 @@ function Products() {
           attributeOptions={attributeOptions}
           selectedAttributes={selectedAttributes}
           setAttributeFilter={toggleAttributeFilter}
-        />
+        />}
         <section className="results-content">
           <div className="products-toolbar">
             <div className="products-search"><Search size={17} /><input type="search" placeholder="Search products, categories or details" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} aria-label="Search products" /></div>
@@ -224,6 +253,7 @@ function Products() {
             <strong>Active filters</strong>
             {searchTerm && <FilterChip label={`Search: ${searchTerm}`} onRemove={() => removeFilter("search")} />}
             {selectedCategory && <FilterChip label={`Category: ${selectedCategory.name}`} onRemove={() => removeFilter("category")} />}
+            {selectedBrand && <FilterChip label={`Brand: ${selectedBrand}`} onRemove={() => removeFilter("brand")} />}
             {priceRange && <FilterChip label={`Price: ${selectedPrice?.label || "Selected"}`} onRemove={() => removeFilter("price")} />}
             {minPrice && <FilterChip label={`Min ₹${minPrice}`} onRemove={() => removeFilter("custom-min")} />}
             {maxPrice && <FilterChip label={`Max ₹${maxPrice}`} onRemove={() => removeFilter("custom-max")} />}
@@ -233,7 +263,7 @@ function Products() {
             <button type="button" className="clear-filters" onClick={clearFilters}>Clear all</button>
           </div>}
 
-          <div className="results-count-row"><p className="product-count">{filteredProducts.length} {filteredProducts.length === 1 ? "Product" : "Products"}</p>{hasFilters && <span className="filtered-note">Filtered results</span>}</div>
+          <div className="results-count-row"><p className="product-count">{filteredProducts.length} {filteredProducts.length === 1 ? "Product" : "Products"}</p>{hasFilters && <span className="filtered-note">Filtered results</span>}<span className="results-trust-note">{dealsMode ? "Offers first · best sellers by units ordered" : "Top picks from trusted brands"}</span></div>
           {loading && <LoadingMessage />}
           {error && <ErrorMessage message={error} />}
           {!loading && !error && products.length === 0 && <EmptyState message="No products available at the moment." />}
@@ -243,7 +273,7 @@ function Products() {
         </section>
       </div>
 
-      {mobileFiltersOpen && <div className="filter-drawer-backdrop" role="presentation" onClick={() => setMobileFiltersOpen(false)}><aside className="filter-drawer" role="dialog" aria-modal="true" aria-label="Product filters" onClick={(event) => event.stopPropagation()}><div className="filter-drawer-header"><h2>Filters</h2><button type="button" className="icon-button" onClick={() => setMobileFiltersOpen(false)} aria-label="Close filters"><X size={20} /></button></div><FilterPanel categories={filterCategories} showRatings={hasRatings} hasProducts={categoryProductIds === null ? products.length > 0 : categoryProducts.length > 0} selectedCategoryId={selectedCategoryId} setSelectedCategoryId={(id) => { setSelectedCategoryId(id); setSearchParams((current) => { const next = new URLSearchParams(current); if (id) next.set("category", String(id)); else next.delete("category"); next.delete("subcategory"); next.delete("gender"); return next; }); }} priceRanges={priceRanges} priceRange={priceRange} setPriceRange={setPriceRange} minPrice={minPrice} setMinPrice={setMinPrice} maxPrice={maxPrice} setMaxPrice={setMaxPrice} minimumRating={minimumRating} setMinimumRating={setMinimumRating} discountOptions={discountOptions} minimumDiscount={minimumDiscount} setMinimumDiscount={setMinimumDiscount} attributeOptions={attributeOptions} selectedAttributes={selectedAttributes} setAttributeFilter={toggleAttributeFilter} /><div className="filter-drawer-actions"><button type="button" className="btn btn-secondary" onClick={clearFilters}>Clear All</button><button type="button" className="btn btn-primary" onClick={() => setMobileFiltersOpen(false)}>Apply Filters</button></div></aside></div>}
+      {mobileFiltersOpen && showCategoryFilters && <div className="filter-drawer-backdrop" role="presentation" onClick={() => setMobileFiltersOpen(false)}><aside className="filter-drawer" role="dialog" aria-modal="true" aria-label="Product filters" onClick={(event) => event.stopPropagation()}><div className="filter-drawer-header"><h2>Filters</h2><button type="button" className="icon-button" onClick={() => setMobileFiltersOpen(false)} aria-label="Close filters"><X size={20} /></button></div><FilterPanel categories={filterCategories} brandOptions={brandOptions} selectedBrand={selectedBrand} setSelectedBrand={setSelectedBrand} showRatings={hasRatings} hasProducts={categoryProductIds === null ? products.length > 0 : categoryProducts.length > 0} selectedCategoryId={selectedCategoryId} setSelectedCategoryId={(id) => { setSelectedCategoryId(id); setSearchParams((current) => { const next = new URLSearchParams(current); if (id) next.set("category", String(id)); else next.delete("category"); next.delete("subcategory"); next.delete("gender"); return next; }); }} priceRanges={priceRanges} priceRange={priceRange} setPriceRange={setPriceRange} minPrice={minPrice} setMinPrice={setMinPrice} maxPrice={maxPrice} setMaxPrice={setMaxPrice} minimumRating={minimumRating} setMinimumRating={setMinimumRating} discountOptions={discountOptions} minimumDiscount={minimumDiscount} setMinimumDiscount={setMinimumDiscount} attributeOptions={attributeOptions} selectedAttributes={selectedAttributes} setAttributeFilter={toggleAttributeFilter} /><div className="filter-drawer-actions"><button type="button" className="btn btn-secondary" onClick={clearFilters}>Clear All</button><button type="button" className="btn btn-primary" onClick={() => setMobileFiltersOpen(false)}>Apply Filters</button></div></aside></div>}
     </main>
   );
 }
@@ -282,8 +312,8 @@ function isDescendant(category: Category, parentId: number, categories: Category
 }
 function SortOptions() { return <><option value="default">Sort: Featured</option><option value="name-asc">Name: A to Z</option><option value="name-desc">Name: Z to A</option><option value="price-asc">Price: Low to High</option><option value="price-desc">Price: High to Low</option></>; }
 
-function FilterPanel({ categories, showRatings, hasProducts, selectedCategoryId, setSelectedCategoryId, priceRanges, priceRange, setPriceRange, minPrice, setMinPrice, maxPrice, setMaxPrice, minimumRating, setMinimumRating, discountOptions, minimumDiscount, setMinimumDiscount, attributeOptions, selectedAttributes, setAttributeFilter }: {
-  categories: Category[]; showRatings: boolean; hasProducts: boolean; selectedCategoryId: number | null; setSelectedCategoryId: (value: number | null) => void;
+function FilterPanel({ categories, brandOptions, selectedBrand, setSelectedBrand, showRatings, hasProducts, selectedCategoryId, setSelectedCategoryId, priceRanges, priceRange, setPriceRange, minPrice, setMinPrice, maxPrice, setMaxPrice, minimumRating, setMinimumRating, discountOptions, minimumDiscount, setMinimumDiscount, attributeOptions, selectedAttributes, setAttributeFilter }: {
+  categories: Category[]; brandOptions: string[]; selectedBrand: string; setSelectedBrand: (value: string) => void; showRatings: boolean; hasProducts: boolean; selectedCategoryId: number | null; setSelectedCategoryId: (value: number | null) => void;
   priceRanges: PriceRangeOption[]; priceRange: PriceRange | ""; setPriceRange: (value: PriceRange | "") => void; minPrice: string; setMinPrice: (value: string) => void; maxPrice: string; setMaxPrice: (value: string) => void;
   minimumRating: number; setMinimumRating: (value: number) => void; discountOptions: number[]; minimumDiscount: number; setMinimumDiscount: (value: number) => void;
   attributeOptions: Record<string, string[]>; selectedAttributes: Record<string, string[]>; setAttributeFilter: (key: string, value: string, checked: boolean) => void;
@@ -295,6 +325,7 @@ function FilterPanel({ categories, showRatings, hasProducts, selectedCategoryId,
         <label className="filter-option"><input type="radio" name="category-filter" checked={selectedCategoryId === null} onChange={() => setSelectedCategoryId(null)} /><span>All categories</span></label>
         {categories.map((category) => <label className={`filter-option${category.parentCategoryId ? " subcategory-filter-option" : ""}`} key={category.id}><input type="radio" name="category-filter" checked={selectedCategoryId === category.id} onChange={() => setSelectedCategoryId(category.id)} /><span>{category.name}</span></label>)}
       </details>
+      {brandOptions.length > 0 && <details className="filter-group" open><summary>Brand</summary><label className="filter-option"><input type="radio" name="brand-filter" checked={!selectedBrand} onChange={() => setSelectedBrand("")} /><span>All brands</span></label>{brandOptions.map((brand) => <label className="filter-option" key={brand}><input type="radio" name="brand-filter" checked={selectedBrand === brand} onChange={() => setSelectedBrand(brand)} /><span>{brand}</span></label>)}</details>}
       {hasProducts && <details className="filter-group" open><summary>Price</summary>
         {priceRanges.map((range) => <label className="filter-option" key={range.value}><input type="radio" name="price-filter" checked={priceRange === range.value} onChange={() => setPriceRange(range.value)} /><span>{range.label}</span></label>)}
         <div className="custom-price"><label htmlFor="min-price">Minimum</label><input id="min-price" inputMode="numeric" type="number" min="0" placeholder="₹ Min" value={minPrice} onChange={(event) => setMinPrice(event.target.value)} /><label htmlFor="max-price">Maximum</label><input id="max-price" inputMode="numeric" type="number" min="0" placeholder="₹ Max" value={maxPrice} onChange={(event) => setMaxPrice(event.target.value)} /></div>

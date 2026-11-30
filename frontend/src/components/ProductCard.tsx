@@ -122,10 +122,12 @@ function ProductCard({ product }: ProductCardProps) {
               ? `Only ${product.stockQuantity} Left`
               : "In Stock"}
         </span>
+        {discountPercent > 0 && <span className="product-image-discount">{discountPercent}% off</span>}
       </div>
 
       <div className="product-content">
         <span className="product-category">{product.categoryName || "NovaCart selection"}</span>
+        {product.brand && <span className="product-brand">{product.brand}</span>}
         <Link to={`/products/${product.id}`} className="product-link">
           <h3 className="product-title">{product.name}</h3>
         </Link>

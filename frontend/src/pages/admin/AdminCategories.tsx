@@ -6,13 +6,15 @@ import LoadingMessage from "../../components/LoadingMessage";
 import ErrorMessage from "../../components/ErrorMessage";
 import Button from "../../components/Button";
 import Input from "../../components/Input";
-import { ArrowLeft, Plus, Edit, Trash2 } from "lucide-react";
+import { ArrowLeft, Plus, Edit, Trash2, Search } from "lucide-react";
 import { getErrorMessage } from "../../utils/errorMessage";
 
 function AdminCategories() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [sortOrder, setSortOrder] = useState<"az" | "za">("az");
 
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -20,6 +22,11 @@ function AdminCategories() {
   const [description, setDescription] = useState("");
   const [parentCategoryId, setParentCategoryId] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const normalizedSearch = searchTerm.trim().toLocaleLowerCase();
+  const filteredCategories = categories.filter((category) => {
+    const parent = categories.find((item) => item.id === category.parentCategoryId)?.name || "";
+    return [category.name, category.description, parent].some((value) => value?.toLocaleLowerCase().includes(normalizedSearch));
+  }).sort((first, second) => sortOrder === "az" ? first.name.localeCompare(second.name) : second.name.localeCompare(first.name));
 
   useEffect(() => {
     loadCategories();
@@ -97,15 +104,15 @@ function AdminCategories() {
   if (loading) return <main><LoadingMessage /></main>;
 
   return (
-    <main style={{ textAlign: "left", paddingBottom: "60px" }}>
+    <main className="admin-page admin-categories-page" style={{ textAlign: "left", paddingBottom: "60px" }}>
       <Link to="/admin" className="btn btn-secondary admin-back-link" aria-label="Back to Admin Dashboard">
         <ArrowLeft size={16} />
         <span>Back to Admin Dashboard</span>
       </Link>
 
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "28px", flexWrap: "wrap", gap: "16px" }}>
+      <div className="admin-page-heading">
         <div>
-          <h1 style={{ marginBottom: "4px" }}>Manage Categories</h1>
+          <h1>Manage Categories</h1>
           <p style={{ color: "var(--text-muted)", fontSize: "0.95rem" }}>
             Organize catalog products into logical department categories.
           </p>
@@ -117,13 +124,17 @@ function AdminCategories() {
         </Button>
       </div>
 
+      <div className="admin-search-toolbar">
+        <label className="admin-search-field"><Search size={17} aria-hidden="true" /><span className="sr-only">Search managed categories</span><input type="search" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Search categories or descriptions" /></label>
+        <div className="admin-list-filters"><label><span>Sort</span><select value={sortOrder} onChange={(event) => setSortOrder(event.target.value as typeof sortOrder)}><option value="az">Name: A to Z</option><option value="za">Name: Z to A</option></select></label></div>
+        <span>{filteredCategories.length} of {categories.length} categories</span>
+      </div>
+
       {error && <ErrorMessage message={error} />}
 
       {showForm && (
-        <form onSubmit={handleSubmit} className="auth-card" style={{ maxWidth: "100%", marginBottom: "32px" }}>
-          <h2 style={{ fontSize: "1.3rem", marginBottom: "20px" }}>
-            {editingId ? "Edit Category Name" : "Create New Category"}
-          </h2>
+        <form onSubmit={handleSubmit} className="admin-category-form">
+          <div className="admin-form-heading"><div><span className="admin-form-eyebrow">Product catalog</span><h2>{editingId ? "Edit category" : "Add category"}</h2><p>Set a clear name and place it in the catalog hierarchy.</p></div><button type="button" className="admin-form-close" onClick={() => setShowForm(false)}>Close</button></div>
 
           <div className="form-group">
             <label htmlFor="name">Category Name</label>
@@ -143,7 +154,7 @@ function AdminCategories() {
             </select>
           </div>
 
-          <div style={{ display: "flex", gap: "12px", marginTop: "12px" }}>
+          <div className="admin-form-actions">
             <Button type="submit" variant="primary" disabled={submitting}>
               {submitting ? "Saving..." : "Save Category"}
             </Button>
@@ -166,28 +177,30 @@ function AdminCategories() {
           </Button>
         </section>
       ) : (
+        <>
+        {filteredCategories.length === 0 && <p className="admin-search-empty">No categories match “{searchTerm}”. Try another category or description.</p>}
         <section
           aria-label="Categories"
           style={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))",
-            gap: 16,
+            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))",
+            gap: 12,
           }}
         >
-          {categories.map((cat) => (
+          {filteredCategories.map((cat) => (
             <article
               key={cat.id}
               style={{
                 background: "var(--bg-surface)",
                 border: "1px solid var(--border-color)",
-                padding: 20,
+                padding: 14,
                 minWidth: 0,
               }}
             >
               <p style={{ color: "var(--text-muted)", fontSize: 12, marginBottom: 5 }}>
                 Category #{cat.id}
               </p>
-              <h2 style={{ fontSize: 19, overflowWrap: "anywhere" }}>{cat.name}</h2>
+              <h2 style={{ fontSize: 16, overflowWrap: "anywhere" }}>{cat.name}</h2>
               {cat.parentCategoryId && <p style={{ color: "var(--text-muted)", fontSize: 12 }}>Parent: {categories.find((item) => item.id === cat.parentCategoryId)?.name || "—"}</p>}
               <p
                 style={{
@@ -220,6 +233,7 @@ function AdminCategories() {
             </article>
           ))}
         </section>
+        </>
       )}
     </main>
   );

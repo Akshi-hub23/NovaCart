@@ -53,14 +53,18 @@ function Home() {
   const smartTechIds = electronicsCategory ? getCategoryIds(electronicsCategory.id, categories) : null;
   const smartTechProduct = (smartTechIds ? products.find((product) => smartTechIds.has(product.categoryId)) : undefined) || featuredProducts[0] || newArrivals[0];
   const categoryCards = categories
-    .filter((category, index, roots) => !category.parentCategoryId && homeCategoryOrder.includes(category.name.trim().toLowerCase()) && roots.findIndex((item) => item.name.trim().toLowerCase() === category.name.trim().toLowerCase()) === index)
-    .sort((a, b) => homeCategoryOrder.indexOf(a.name.trim().toLowerCase()) - homeCategoryOrder.indexOf(b.name.trim().toLowerCase()))
+    .filter((category, index, all) => !category.parentCategoryId && all.findIndex((item) => !item.parentCategoryId && item.name.trim().toLowerCase() === category.name.trim().toLowerCase()) === index)
+    .sort((a, b) => {
+      const firstIndex = homeCategoryOrder.indexOf(a.name.trim().toLowerCase());
+      const secondIndex = homeCategoryOrder.indexOf(b.name.trim().toLowerCase());
+      return (firstIndex < 0 ? homeCategoryOrder.length : firstIndex) - (secondIndex < 0 ? homeCategoryOrder.length : secondIndex) || a.name.localeCompare(b.name);
+    })
     .map((category) => ({ category, product: products.find((product) => getCategoryIds(category.id, categories).has(product.categoryId)) }))
     .filter((item): item is { category: Category; product: Product } => Boolean(item.product));
   const categoryOfferCards = categories
     .filter((category, index, all) => {
       const normalizedName = category.name.trim().toLowerCase();
-      return !category.parentCategoryId && homeCategoryOrder.includes(normalizedName) && all.findIndex((item) => !item.parentCategoryId && item.name.trim().toLowerCase() === normalizedName) === index;
+      return !category.parentCategoryId && all.findIndex((item) => !item.parentCategoryId && item.name.trim().toLowerCase() === normalizedName) === index;
     })
     .map((category) => {
       const ids = getCategoryIds(category.id, categories);
@@ -84,7 +88,7 @@ function Home() {
               <p>Great deals across your favourite categories.</p>
               <div className="home-promo-actions">
                 {highestDiscount > 0 && <div className="home-promo-badge"><span>Up to</span><strong>{Math.min(50, highestDiscount)}% OFF</strong><span>selected products</span></div>}
-                <div className="home-promo-buttons"><Link to="/products" className="btn btn-primary">Shop Deals <ArrowRight size={16} aria-hidden="true" /></Link></div>
+                <div className="home-promo-buttons"><Link to="/products?collection=deals" className="btn btn-primary">Shop Deals <ArrowRight size={16} aria-hidden="true" /></Link></div>
               </div>
               <div className="home-promo-highlights" aria-label="Shopping benefits">
                 <span><ShieldCheck size={15} aria-hidden="true" />Curated deals</span>
@@ -117,7 +121,7 @@ function Home() {
           <ProductSection title="Trending Now" eyebrow="Popular picks from the collection" products={featuredProducts} />
           <ProductSection title="New Arrivals" eyebrow="Recently added to the catalog" products={newArrivals} />
 
-          {highestDiscount > 0 && <section className="home-offer-band"><div><p className="home-kicker">NovaCart offers</p><h2>Better products. Better prices.</h2><p>Discover offers across electronics, fashion and more.</p></div><Link to="/products" className="btn btn-primary">Explore Offers <ArrowRight size={16} /></Link></section>}
+          {highestDiscount > 0 && <section className="home-offer-band"><div><p className="home-kicker">NovaCart offers</p><h2>Better products. Better prices.</h2><p>Discover offers across electronics, fashion and more.</p></div><Link to="/products?collection=deals" className="btn btn-primary">Explore Offers <ArrowRight size={16} /></Link></section>}
         </>
       )}
     </main>
@@ -125,7 +129,7 @@ function Home() {
 }
 
 function SectionHeading({ eyebrow, title, link }: { eyebrow: string; title: string; link: string }) { return <div className="home-section-heading"><div><p className="home-kicker">{eyebrow}</p><h2>{title}</h2></div><Link to={link}>View all <ArrowRight size={14} /></Link></div>; }
-function ProductSection({ title, eyebrow, products, variant }: { title: string; eyebrow: string; products: Product[]; variant?: "deals" }) { if (!products.length) return null; return <section className={`home-section${variant === "deals" ? " home-deals-section" : ""}`}><SectionHeading eyebrow={eyebrow} title={title} link="/products" /><div className={`home-product-grid${variant === "deals" ? " home-deal-grid" : ""}`} aria-label={variant === "deals" ? `${title} products` : undefined}>{products.map((product) => <ProductCard key={product.id} product={product} />)}</div></section>; }
+function ProductSection({ title, eyebrow, products, variant }: { title: string; eyebrow: string; products: Product[]; variant?: "deals" }) { if (!products.length) return null; return <section className={`home-section${variant === "deals" ? " home-deals-section" : ""}`}><SectionHeading eyebrow={eyebrow} title={title} link={variant === "deals" ? "/products?collection=deals" : "/products"} /><div className={`home-product-grid${variant === "deals" ? " home-deal-grid" : ""}`} aria-label={variant === "deals" ? `${title} products` : undefined}>{products.map((product) => <ProductCard key={product.id} product={product} />)}</div></section>; }
 function Benefit({ icon, title, text }: { icon: ReactNode; title: string; text: string }) { return <div className="home-benefit">{icon}<div><strong>{title}</strong><span>{text}</span></div></div>; }
 
 function getCategoryIds(parentId: number, categories: Category[]): Set<number> {

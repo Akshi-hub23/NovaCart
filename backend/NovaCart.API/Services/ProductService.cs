@@ -79,6 +79,23 @@ public class ProductService
         return product is null ? null : ToResponse(product);
     }
 
+    public async Task<List<BestSellingProductResponseDto>> GetBestSellingProductsAsync(int limit = 8)
+    {
+        return await _context.OrderItems
+            .AsNoTracking()
+            .Where(item => item.Order.Status != "Cancelled" && item.Product.IsActive)
+            .GroupBy(item => item.ProductId)
+            .Select(group => new BestSellingProductResponseDto
+            {
+                ProductId = group.Key,
+                UnitsSold = group.Sum(item => item.Quantity)
+            })
+            .OrderByDescending(item => item.UnitsSold)
+            .ThenBy(item => item.ProductId)
+            .Take(limit)
+            .ToListAsync();
+    }
+
     public async Task<ProductResponseDto?> CreateProductAsync(ProductCreateDto dto)
     {
         var categoryExists = await _context.Categories

@@ -21,7 +21,6 @@ import LoadingMessage from "../components/LoadingMessage";
 import ErrorMessage from "../components/ErrorMessage";
 import EmptyState from "../components/EmptyState";
 import Button from "../components/Button";
-import Input from "../components/Input";
 import ImageWithFallback from "../components/ImageWithFallback";
 import StarRating from "../components/StarRating";
 import { getErrorMessage } from "../utils/errorMessage";
@@ -34,7 +33,6 @@ import {
   Trash2,
   Edit3,
   MessageSquarePlus,
-  PackageCheck,
   Heart,
 } from "lucide-react";
 
@@ -317,33 +315,12 @@ function ProductDetails() {
         </div>
 
         <div className="detail-info-box">
-          <span
-            className="hero-badge"
-            style={{ margin: 0, width: "fit-content" }}
-          >
-            <PackageCheck size={16} /> Product #{product.id}
-          </span>
-
-          <span className="product-category">{product.categoryName || "NovaCart selection"}</span>
-          {product.brand && <p className="product-brand">Brand: {product.brand}</p>}
-          {product.attributes && Object.keys(product.attributes).length > 0 && (
-            <dl className="product-specifications">
-              {Object.entries(product.attributes).map(([key, value]) => (
-                <div key={key}><dt>{key.replace(/([A-Z])/g, " $1").replace(/^./, (letter) => letter.toUpperCase())}</dt><dd>{value}</dd></div>
-              ))}
-            </dl>
-          )}
-
-          <div
-            style={{
-              display: "flex",
-              alignItems: "flex-start",
-              justifyContent: "space-between",
-              gap: "16px",
-            }}
-          >
-            <h1 style={{ fontSize: "2.2rem", margin: 0 }}>{product.name}</h1>
+          <div className="detail-product-meta">
+            <span className="product-category">{product.categoryName || "NovaCart selection"}</span>
+            <span className="detail-product-id">Product #{product.id}</span>
           </div>
+          <h1 className="detail-product-title">{product.name}</h1>
+          {product.brand && <p className="detail-product-brand">by <strong>{product.brand}</strong></p>}
 
           {/* Rating Summary */}
           <div className="product-rating-summary">
@@ -355,6 +332,14 @@ function ProductDetails() {
               </>
             ) : <span className="product-rating-count">No ratings yet</span>}
           </div>
+
+          {product.attributes && Object.keys(product.attributes).length > 0 && (
+            <dl className="product-specifications">
+              {Object.entries(product.attributes).map(([key, value]) => (
+                <div key={key}><dt>{key.replace(/([A-Z])/g, " $1").replace(/^./, (letter) => letter.toUpperCase())}</dt><dd>{value}</dd></div>
+              ))}
+            </dl>
+          )}
 
           <section className="purchase-panel" aria-label="Purchase options">
             <div className="detail-price-row">
@@ -442,142 +427,23 @@ function ProductDetails() {
       </div>
 
       {/* Customer Reviews Section */}
-      <section style={{ marginTop: "64px" }}>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "12px",
-            marginBottom: "24px",
-          }}
-        >
-          <MessageSquarePlus size={26} color="var(--primary)" />
-          <h2 style={{ margin: 0 }}>Customer Reviews ({reviews.length})</h2>
-        </div>
-
-        {/* Review Submission Form */}
-        {isAuthenticated && (
-          <form
-            onSubmit={handleReviewSubmit}
-            className="auth-card"
-            style={{ maxWidth: "100%", marginBottom: "32px" }}
-          >
-            <h3 style={{ marginBottom: "16px" }}>
-              {editingReviewId ? "Edit Your Feedback" : "Share Your Experience"}
-            </h3>
-
-            <div className="form-group review-rating-field">
-              <span className="review-rating-label">How would you rate this product?</span>
-              <StarRating value={newRating} onChange={setNewRating} label="Choose a product rating" />
-              <span className="selected-rating" aria-live="polite">{newRating > 0 ? `${newRating} out of 5` : "Select a rating"}</span>
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="comment">Your Review Comment</label>
-              <Input
-                id="comment"
-                value={newComment}
-                onChange={(e) => setNewComment(e.target.value)}
-                placeholder="Write your honest review about this product..."
-                required
-              />
-            </div>
-
-            <div style={{ display: "flex", gap: "12px" }}>
-              <Button
-                type="submit"
-                variant="primary"
-                disabled={reviewSubmitting}
-              >
-                {reviewSubmitting
-                  ? "Submitting..."
-                  : editingReviewId
-                    ? "Update Review"
-                    : "Submit Review"}
-              </Button>
-              {editingReviewId && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => {
-                    setEditingReviewId(null);
-                    setNewComment("");
-                    setNewRating(0);
-                  }}
-                >
-                  Cancel
-                </Button>
-              )}
-            </div>
-          </form>
-        )}
-
-        {reviews.length === 0 ? (
-          <EmptyState message="No reviews yet for this product. Be the first to leave a review!" />
-        ) : (
-          <div
-            style={{ display: "flex", flexDirection: "column", gap: "16px" }}
-          >
-            {reviews.map((rev) => (
-              <div
-                key={rev.id}
-                style={{
-                  background: "var(--bg-surface)",
-                  border: "1px solid var(--border-color)",
-                  borderRadius: "var(--radius-lg)",
-                  padding: "20px",
-                }}
-              >
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    marginBottom: "8px",
-                  }}
-                >
-                  <strong style={{ fontSize: "1rem" }}>
-                    {rev.userName || `Customer #${rev.userId}`}
-                  </strong>
-                  <div className="review-rating-display"><StarRating value={rev.rating} readOnly size={16} label={`${rev.rating} out of 5 stars`} /><span>{rev.rating.toFixed(1)}</span></div>
-                </div>
-
-                <p
-                  style={{
-                    color: "var(--text-muted)",
-                    fontSize: "0.95rem",
-                    lineHeight: "1.6",
-                  }}
-                >
-                  {rev.comment}
-                </p>
-
-                {user && user.id === rev.userId && (
-                  <div
-                    style={{ marginTop: "14px", display: "flex", gap: "10px" }}
-                  >
-                    <Button
-                      variant="secondary"
-                      onClick={() => startEditReview(rev)}
-                      style={{ padding: "4px 10px", fontSize: "0.8rem" }}
-                    >
-                      <Edit3 size={14} />
-                      <span>Edit</span>
-                    </Button>
-                    <Button
-                      variant="danger"
-                      onClick={() => handleDeleteReview(rev.id)}
-                      style={{ padding: "4px 10px", fontSize: "0.8rem" }}
-                    >
-                      <Trash2 size={14} />
-                      <span>Delete</span>
-                    </Button>
-                  </div>
-                )}
-              </div>
-            ))}
+      <section className="customer-reviews">
+        <header className="customer-reviews-heading"><div><span className="review-eyebrow"><MessageSquarePlus size={15} /> Real customer feedback</span><h2>Customer reviews</h2><p>{ratingInfo.totalReviews ? `${ratingInfo.totalReviews} verified product ${ratingInfo.totalReviews === 1 ? "review" : "reviews"}` : "Be the first to share your experience."}</p></div><div className="review-overview"><strong>{ratingInfo.totalReviews ? ratingInfo.averageRating.toFixed(1) : "—"}</strong><StarRating value={ratingInfo.averageRating} readOnly size={17} label={`Average rating ${ratingInfo.averageRating.toFixed(1)} out of 5`} /><span>{ratingInfo.totalReviews} ratings</span></div></header>
+        <div className="customer-reviews-layout">
+          <div className="review-list-column">
+            {reviews.length === 0 ? <EmptyState message="No reviews yet for this product. Be the first to leave a review!" /> : <div className="review-card-list">{reviews.map((rev) => <article className="customer-review-card" key={rev.id}>
+              <div className="customer-review-top"><div className="review-avatar" aria-hidden="true">{(rev.userName || "C").trim().charAt(0).toUpperCase()}</div><div className="customer-review-author"><strong>{rev.userName || `Customer #${rev.userId}`}</strong><span>{rev.createdAt ? new Date(rev.createdAt).toLocaleDateString() : "NovaCart customer"}</span></div><div className="review-rating-display"><StarRating value={rev.rating} readOnly size={15} label={`${rev.rating} out of 5 stars`} /><span>{rev.rating.toFixed(1)}</span></div></div>
+              <p className="customer-review-comment">{rev.comment}</p>
+              {user && user.id === rev.userId && <div className="customer-review-actions"><Button variant="secondary" onClick={() => startEditReview(rev)}><Edit3 size={14} /><span>Edit</span></Button><Button variant="danger" onClick={() => handleDeleteReview(rev.id)}><Trash2 size={14} /><span>Delete</span></Button></div>}
+            </article>)}</div>}
           </div>
-        )}
+          {isAuthenticated ? <form onSubmit={handleReviewSubmit} className="review-composer">
+            <span className="review-eyebrow">Your opinion matters</span><h3>{editingReviewId ? "Edit your review" : "Write a review"}</h3><p>Tell other shoppers what you liked about this product.</p>
+            <div className="form-group review-rating-field"><span className="review-rating-label">Your rating</span><StarRating value={newRating} onChange={setNewRating} label="Choose a product rating" /><span className="selected-rating" aria-live="polite">{newRating > 0 ? `${newRating} out of 5` : "Select a rating"}</span></div>
+            <div className="form-group"><label htmlFor="comment">Your review</label><textarea id="comment" className="form-control review-comment-input" value={newComment} onChange={(event) => setNewComment(event.target.value)} placeholder="What should other shoppers know?" rows={5} required /></div>
+            <div className="review-composer-actions"><Button type="submit" variant="primary" disabled={reviewSubmitting}>{reviewSubmitting ? "Submitting..." : editingReviewId ? "Update review" : "Submit review"}</Button>{editingReviewId && <Button type="button" variant="secondary" onClick={() => { setEditingReviewId(null); setNewComment(""); setNewRating(0); }}>Cancel</Button>}</div>
+          </form> : <aside className="review-signin-card"><MessageSquarePlus size={20} /><h3>Have you tried this product?</h3><p>Sign in to share your experience with other shoppers.</p><Link className="btn btn-primary" to="/login">Sign in to review</Link></aside>}
+        </div>
       </section>
     </main>
   );

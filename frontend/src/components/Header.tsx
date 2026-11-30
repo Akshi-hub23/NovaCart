@@ -29,10 +29,11 @@ import {
   Heart,
   ChevronDown,
   ChevronRight,
+  LogOut,
 } from "lucide-react";
 
 function Header() {
-  const { isAuthenticated, isAdmin } = useAuth();
+  const { isAuthenticated, isAdmin, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -63,10 +64,16 @@ function Header() {
 
   const isActive = (path: string) => location.pathname === path;
 
+  function handleLogout() {
+    logout();
+    navigate("/", { replace: true });
+  }
+
   function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const query = searchQuery.trim();
-    navigate(query ? `/products?search=${encodeURIComponent(query)}` : "/products");
+    if (!query) return;
+    navigate(`/products?search=${encodeURIComponent(query)}`);
   }
 
   return (
@@ -92,34 +99,35 @@ function Header() {
         {/* Desktop Navigation */}
         <nav className="nav-links-desktop" aria-label="Main navigation">
 
-          <Link
+          {!isAdmin && <Link
             to="/cart"
             className={`nav-link cart-link ${isActive("/cart") ? "active" : ""}`}
           >
             <ShoppingCart size={18} />
             <span>Cart</span>
             {cartCount > 0 && <span className="cart-badge">{cartCount}</span>}
-          </Link>
+          </Link>}
 
           {isAuthenticated ? (
             <>
-              <Link
+              {!isAdmin && <Link
                 to="/profile"
                 className={`nav-link ${isActive("/profile") ? "active" : ""}`}
               >
                 <UserIcon size={18} />
                 <span>Profile</span>
-              </Link>
+              </Link>}
 
               {isAdmin && (
                 <Link
                   to="/admin"
-                  className={`nav-link admin-pill ${isActive("/admin") ? "active" : ""}`}
+                  className={`nav-link admin-pill ${location.pathname.startsWith("/admin") ? "active" : ""}`}
                 >
                   <ShieldCheck size={16} />
                   <span>Admin</span>
                 </Link>
               )}
+              {isAdmin && <button type="button" className="btn btn-secondary admin-logout" onClick={handleLogout}><LogOut size={16} /><span>Logout</span></button>}
 
             </>
           ) : (
@@ -162,34 +170,35 @@ function Header() {
       {mobileMenuOpen && (
         <div className="mobile-drawer">
 
-          <Link
+          {!isAdmin && <Link
             to="/cart"
             className={`nav-link cart-link ${isActive("/cart") ? "active" : ""}`}
           >
             <ShoppingCart size={20} />
             <span>Cart</span>
             {cartCount > 0 && <span className="cart-badge">{cartCount}</span>}
-          </Link>
+          </Link>}
 
           {isAuthenticated ? (
             <>
-              <Link
+              {!isAdmin && <Link
                 to="/profile"
                 className={`nav-link ${isActive("/profile") ? "active" : ""}`}
               >
                 <UserIcon size={20} />
                 <span>Profile</span>
-              </Link>
+              </Link>}
 
               {isAdmin && (
                 <Link
                   to="/admin"
-                  className={`nav-link admin-pill ${isActive("/admin") ? "active" : ""}`}
+                  className={`nav-link admin-pill ${location.pathname.startsWith("/admin") ? "active" : ""}`}
                 >
                   <ShieldCheck size={18} />
                   <span>Admin Dashboard</span>
                 </Link>
               )}
+              {isAdmin && <button type="button" className="btn btn-secondary admin-logout" onClick={handleLogout}><LogOut size={18} /><span>Logout</span></button>}
 
             </>
           ) : (

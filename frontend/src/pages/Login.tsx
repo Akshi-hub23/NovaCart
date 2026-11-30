@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { getCurrentUser } from "../services/authService";
 import Input from "../components/Input";
 import Button from "../components/Button";
 import ErrorMessage from "../components/ErrorMessage";
@@ -35,7 +36,8 @@ function Login() {
       setLoading(true);
       setError("");
       await login({ email, password });
-      navigate("/products");
+      const authenticatedUser = await getCurrentUser();
+      navigate(authenticatedUser?.role === "Admin" ? "/admin" : "/products", { replace: true });
     } catch (err: unknown) {
       setError(getErrorMessage(err, "Invalid email or password."));
     } finally {

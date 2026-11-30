@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("NovaCart.API")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+d54a32f3cebd7e5fd9766b8014a381046b3585a7")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+b6b02d2def7d7da733fed33ef04a98005296c2f6")]
 [assembly: System.Reflection.AssemblyProductAttribute("NovaCart.API")]
 [assembly: System.Reflection.AssemblyTitleAttribute("NovaCart.API")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

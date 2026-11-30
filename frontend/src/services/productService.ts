@@ -3,6 +3,17 @@ import { getAuthHeaders } from "./authService";
 
 const API_URL = "http://localhost:5199/api/products";
 
+export interface BestSellingProduct {
+  productId: number;
+  unitsSold: number;
+}
+
+export async function getBestSellingProducts(): Promise<BestSellingProduct[]> {
+  const response = await fetch(`${API_URL}/best-sellers`);
+  if (!response.ok) throw new Error("Failed to fetch best-selling products");
+  return response.json();
+}
+
 export async function getProducts(filters?: { category?: string | number; categoryId?: number; subcategory?: string; gender?: string; brand?: string; minPrice?: number; maxPrice?: number; rating?: number; available?: boolean; attributeKey?: string; attributeValue?: string }): Promise<Product[]> {
   const query = new URLSearchParams();
   Object.entries(filters || {}).forEach(([key, value]) => { if (value !== undefined && value !== "") query.set(key, String(value)); });
